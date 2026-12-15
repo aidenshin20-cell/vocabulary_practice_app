@@ -1,0 +1,2348 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>30단어 자동 해석 & A4 PDF 테스트지 생성기</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap');
+
+    body {
+      font-family: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    /* A4 용지 화면 미리보기 규격 */
+    .a4-page {
+      width: 210mm;
+      min-height: 297mm;
+      background: #ffffff;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+      padding: 13mm 14mm;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      margin: 0 auto 24px auto;
+      border-radius: 2px;
+    }
+
+    /* 실제 시험지 표 스타일 */
+    .exam-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+
+    .exam-table th,
+    .exam-table td {
+      border: 1px solid #334155;
+      padding: 5.5px 7px;
+      font-size: 12.5px;
+      line-height: 1.35;
+      vertical-align: middle;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+    }
+
+    .exam-table th {
+      background-color: #f8fafc;
+      font-weight: 700;
+      color: #1e293b;
+      text-align: center;
+      font-size: 12px;
+    }
+
+    /* 2단 (15행 x 2열 = 30단어) A4 한 장 맞춤 */
+    .exam-table.col-2 td {
+      padding: 7.3px 7px;
+    }
+
+    /* 1단 (30행 = 30단어) A4 한 장 맞춤 */
+    .exam-table.col-1 td {
+      padding: 4.1px 8px;
+    }
+
+    /* 커스텀 스크롤바 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spinner {
+      animation: spin 0.7s linear infinite;
+    }
+
+    /* PDF 저장 및 인쇄 전용 스타일 */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 0;
+      }
+
+      html, body {
+        width: 210mm;
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      #main-container,
+      #preview-section,
+      #preview-scroll,
+      #preview-zoom-wrapper {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        height: auto !important;
+        overflow: visible !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        transform: none !important;
+        background: #ffffff !important;
+      }
+
+      .a4-page {
+        width: 210mm !important;
+        height: 297mm !important;
+        min-height: 297mm !important;
+        max-height: 297mm !important;
+        margin: 0 !important;
+        padding: 12mm 13mm !important;
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        page-break-after: always;
+        break-after: page;
+        overflow: hidden !important;
+      }
+
+      .a4-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 상단 헤더 -->
+  <header class="no-print bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-[1680px] mx-auto px-4 h-15 py-2.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shrink-0 shadow-sm">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-extrabold tracking-tight truncate">
+              영단어 테스트지 PDF 생성기 &amp; 보관함
+            </h1>
+            <span id="autosave-badge" class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              ● 자동 저장됨
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden md:block">
+            30단어 순차 입력 · 즉시 한글 자동 해석 · 보관함 영구 저장 · A4 시험지/정답지 PDF 출력
+          </p>
+        </div>
+      </div>
+
+      <!-- 우측 주요 액션 버튼 -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          id="btn-open-vault"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-semibold text-slate-100 transition cursor-pointer"
+        >
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+          </svg>
+          <span>내 단어장 보관함 (<span id="vault-count-header">0</span>)</span>
+        </button>
+
+        <button
+          id="btn-save-to-vault"
+          type="button"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+          </svg>
+          <span>보관함에 저장</span>
+        </button>
+
+        <button
+          id="btn-print-pdf"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs sm:text-sm font-bold text-white shadow-sm transition cursor-pointer"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          <span>PDF 저장 / 인쇄하기</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 모바일 전용 탭 전환 바 -->
+  <div class="no-print lg:hidden bg-white border-b border-slate-200 px-3 py-2 flex gap-2 sticky top-[56px] z-20">
+    <button
+      id="mobile-tab-edit"
+      type="button"
+      class="flex-1 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white"
+    >
+      1. 30단어 입력 및 설정
+    </button>
+    <button
+      id="mobile-tab-preview"
+      type="button"
+      class="flex-1 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-700"
+    >
+      2. A4 시험지 미리보기 (<span id="mobile-page-badge">2</span>p)
+    </button>
+  </div>
+
+  <!-- 메인 2분할 작업 영역 -->
+  <main id="main-container" class="flex-1 max-w-[1680px] w-full mx-auto flex flex-col lg:flex-row">
+
+    <!-- 좌측 패널: 30개 단어 순차 입력기 & 시험지 옵션 -->
+    <section
+      id="editor-section"
+      class="no-print w-full lg:w-[500px] xl:w-[540px] shrink-0 bg-white border-r border-slate-200 lg:h-[calc(100vh-58px)] lg:overflow-y-auto p-4 sm:p-5 space-y-4"
+    >
+      <!-- 시험지 제목 및 부제 설정 -->
+      <div class="bg-slate-50 border border-slate-200/90 rounded-2xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-md bg-slate-900 text-white text-[11px] flex items-center justify-center">1</span>
+            시험지 제목 및 상단 양식
+          </span>
+          <button
+            id="btn-save-vault-inline"
+            type="button"
+            class="sm:hidden text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg"
+          >
+            + 보관함 저장
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label for="input-test-title" class="block text-[11px] font-bold text-slate-600 mb-1">시험지 제목</label>
+            <input
+              id="input-test-title"
+              type="text"
+              value="워드마스터 하이스트 Day 1"
+              placeholder="예: 워드마스터 하이스트 Day 1"
+              class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+          <div>
+            <label for="input-test-subtitle" class="block text-[11px] font-bold text-slate-600 mb-1">부제 (교재명 / 범위)</label>
+            <input
+              id="input-test-subtitle"
+              type="text"
+              value="핵심 표제어 30문항 테스트"
+              placeholder="예: 1~30번 어휘 평가"
+              class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+        </div>
+
+        <!-- 상단 기재란 체크박스 -->
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5 text-xs text-slate-700">
+          <span class="text-[11px] font-bold text-slate-500">기재란:</span>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+            <input id="chk-show-name" type="checkbox" checked class="rounded text-blue-600" />
+            <span>이름</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+            <input id="chk-show-date" type="checkbox" checked class="rounded text-blue-600" />
+            <span>날짜</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+            <input id="chk-show-score" type="checkbox" checked class="rounded text-blue-600" />
+            <span>점수 (___/30)</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer select-none ml-auto font-bold text-blue-700">
+            <input id="chk-answer-key" type="checkbox" checked class="rounded text-blue-600" />
+            <span>정답지 포함</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- 출제 유형 / 배열 / 레이아웃 옵션 -->
+      <div class="space-y-2.5">
+        <div class="grid grid-cols-3 gap-1.5" id="mode-btn-group">
+          <button
+            type="button"
+            data-mode="en-to-ko"
+            class="mode-option-btn py-2 px-2 rounded-xl border text-xs font-bold text-center transition cursor-pointer bg-slate-900 border-slate-900 text-white"
+          >
+            뜻 쓰기
+            <span class="block text-[10px] font-normal opacity-80">영어 → 한글</span>
+          </button>
+          <button
+            type="button"
+            data-mode="ko-to-en"
+            class="mode-option-btn py-2 px-2 rounded-xl border text-xs font-bold text-center transition cursor-pointer bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+          >
+            단어 쓰기
+            <span class="block text-[10px] font-normal opacity-75">한글 → 영어</span>
+          </button>
+          <button
+            type="button"
+            data-mode="mixed"
+            class="mode-option-btn py-2 px-2 rounded-xl border text-xs font-bold text-center transition cursor-pointer bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+          >
+            랜덤 혼합
+            <span class="block text-[10px] font-normal opacity-75">영어/뜻 교차</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div class="flex bg-slate-100 p-1 rounded-xl">
+            <button
+              id="btn-order-seq"
+              type="button"
+              class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs cursor-pointer transition"
+            >
+              입력 순서대로
+            </button>
+            <button
+              id="btn-order-rand"
+              type="button"
+              class="flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer transition"
+            >
+              무작위 섞기
+            </button>
+          </div>
+
+          <div class="flex bg-slate-100 p-1 rounded-xl">
+            <button
+              id="btn-col-2"
+              type="button"
+              class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs cursor-pointer transition"
+            >
+              2단 (15×2)
+            </button>
+            <button
+              id="btn-col-1"
+              type="button"
+              class="flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer transition"
+            >
+              1단 (30줄)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <hr class="border-slate-200" />
+
+      <!-- 세트(회차) 탭 & 30단어 입력 헤더 -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 flex-wrap" id="set-tabs-container">
+            <!-- 1회차, 2회차 탭 동적 렌더링 -->
+          </div>
+          <button
+            id="btn-add-set"
+            type="button"
+            class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold cursor-pointer shrink-0 transition"
+          >
+            + 30개 세트 추가
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
+          <div class="flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-md bg-slate-900 text-white text-[11px] flex items-center justify-center font-bold">2</span>
+            <h2 class="text-xs font-extrabold text-slate-900">30개 단어 입력</h2>
+            <span id="filled-count-badge" class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
+              0 / 30
+            </span>
+          </div>
+
+          <div class="flex items-center gap-1">
+            <button
+              id="btn-open-paste-modal"
+              type="button"
+              class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition"
+            >
+              일괄 붙여넣기
+            </button>
+            <button
+              id="btn-translate-missing"
+              type="button"
+              class="px-2 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer transition"
+            >
+              빈 뜻 일괄 해석
+            </button>
+            <button
+              id="btn-fill-sample"
+              type="button"
+              class="px-2 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold cursor-pointer transition"
+            >
+              예시 30단어
+            </button>
+            <button
+              id="btn-clear-set"
+              type="button"
+              class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-[11px] font-bold cursor-pointer transition"
+            >
+              초기화
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-blue-50/70 border border-blue-100 rounded-xl px-3 py-2 text-[11px] text-blue-900">
+          💡 영단어만 입력하고 <kbd class="px-1.5 py-0.5 bg-white border border-blue-200 rounded font-bold">Enter</kbd>를 누르면 한글 뜻이 자동 기입되고 다음 번호로 즉시 이동합니다.
+        </div>
+
+        <!-- 1번 ~ 30번 단어 입력 테이블 -->
+        <div class="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-2xs">
+          <div class="bg-slate-100 border-b border-slate-200 px-3 py-2 grid grid-cols-[36px_1fr_1.15fr] gap-2 text-[11px] font-extrabold text-slate-700">
+            <div class="text-center">번호</div>
+            <div>영단어 (Word)</div>
+            <div>자동 해석 뜻 (클릭해 수정 가능)</div>
+          </div>
+          <div id="word-slots-list" class="divide-y divide-slate-100 max-h-[520px] overflow-y-auto">
+            <!-- 30개 행 동적 생성 -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 우측 패널: 실시간 A4 시험지 & 정답지 미리보기 -->
+    <section
+      id="preview-section"
+      class="hidden lg:flex flex-1 flex-col bg-slate-200/80 lg:h-[calc(100vh-58px)] overflow-hidden"
+    >
+      <!-- 미리보기 상단 툴바 -->
+      <div class="no-print bg-white/90 border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-xs font-bold text-slate-700">
+          <span>실시간 A4 시험지 미리보기</span>
+          <span id="preview-page-summary" class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+            시험지 1장 + 정답지 1장 (총 2페이지)
+          </span>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button
+            id="btn-zoom-out"
+            type="button"
+            class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+          >
+            -
+          </button>
+          <span id="zoom-percent-text" class="text-xs font-bold text-slate-700 w-12 text-center">100%</span>
+          <button
+            id="btn-zoom-in"
+            type="button"
+            class="px-2 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+          >
+            +
+          </button>
+          <button
+            id="btn-zoom-fit"
+            type="button"
+            class="ml-1 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
+          >
+            화면 맞춤
+          </button>
+        </div>
+      </div>
+
+      <!-- A4 용지 스크롤 영역 -->
+      <div id="preview-scroll" class="flex-1 overflow-auto p-4 sm:p-6 flex justify-center items-start">
+        <div id="preview-zoom-wrapper" style="transform-origin: top center;">
+          <!-- A4 페이지들이 여기에 렌더링됨 -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 내 단어장 보관함 서랍(Drawer) 모달 -->
+  <div id="vault-modal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex justify-end">
+    <div class="bg-white w-full max-w-md h-full shadow-2xl flex flex-col border-l border-slate-200">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold">내 단어장 보관함</h3>
+          <p class="text-xs text-slate-300 mt-0.5">브라우저에 영구 저장되며 백업 파일로도 보관할 수 있습니다.</p>
+        </div>
+        <button id="btn-close-vault" type="button" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 cursor-pointer">
+          ✕
+        </button>
+      </div>
+
+      <!-- 보관함 상단 액션 (새로 만들기 / JSON 백업 / 복원) -->
+      <div class="p-3.5 bg-slate-50 border-b border-slate-200 space-y-2.5">
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            id="btn-vault-save-current"
+            type="button"
+            class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+          >
+            현재 단어장 저장하기
+          </button>
+          <button
+            id="btn-vault-new-blank"
+            type="button"
+            class="py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+          >
+            + 빈 단어장 새로 만들기
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            id="btn-export-backup"
+            type="button"
+            class="py-1.5 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer"
+          >
+            전체 백업 파일 저장 (.json)
+          </button>
+          <label
+            for="input-import-backup"
+            class="py-1.5 px-3 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer text-center"
+          >
+            백업 파일 불러오기
+            <input id="input-import-backup" type="file" accept=".json" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- 저장된 단어장 목록 -->
+      <div id="vault-items-container" class="flex-1 overflow-y-auto p-3.5 space-y-2.5">
+        <!-- 저장된 단어장 카드 동적 렌더링 -->
+      </div>
+    </div>
+  </div>
+
+  <!-- 여러 단어 일괄 붙여넣기 모달 -->
+  <div id="paste-modal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-900">여러 영단어 한 번에 붙여넣기</h3>
+          <p class="text-xs text-slate-500 mt-0.5">한 줄에 하나씩 단어를 붙여넣으면 1~30번 칸에 채워지고 자동 해석됩니다.</p>
+        </div>
+        <button id="btn-close-paste" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer">
+          ✕
+        </button>
+      </div>
+
+      <div class="p-5 space-y-3">
+        <textarea
+          id="paste-textarea"
+          rows="10"
+          placeholder="예시:&#10;bewilder&#10;allocation&#10;scrutinize&#10;proliferate&#10;ambiguous&#10;... (최대 30개씩 세트 자동 배정)"
+          class="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+        ></textarea>
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span>※ 30개를 초과하면 2회차, 3회차 세트가 자동으로 추가됩니다.</span>
+          <span id="paste-count-label" class="font-extrabold text-blue-700">0단어</span>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button
+          id="btn-cancel-paste"
+          type="button"
+          class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer"
+        >
+          취소
+        </button>
+        <button
+          id="btn-apply-paste"
+          type="button"
+          class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+        >
+          채우고 자동 해석하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 사용자 정의 확인 모달 (window.confirm 미사용) -->
+  <div id="custom-confirm-modal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full p-5 space-y-4">
+      <div>
+        <h3 id="confirm-modal-title" class="text-sm font-extrabold text-slate-900">확인</h3>
+        <p id="confirm-modal-msg" class="text-xs text-slate-600 mt-1.5 leading-relaxed"></p>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button
+          id="btn-confirm-no"
+          type="button"
+          class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+        >
+          취소
+        </button>
+        <button
+          id="btn-confirm-yes"
+          type="button"
+          class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+        >
+          삭제하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 배너 -->
+  <div
+    id="toast-banner"
+    class="no-print fixed bottom-5 right-5 z-50 transform translate-y-16 opacity-0 pointer-events-none transition-all duration-300 bg-slate-900 text-white text-xs sm:text-sm font-semibold px-4 py-3 rounded-xl shadow-xl"
+  >
+    <span id="toast-text">알림</span>
+  </div>
+
+  <script>
+    (function () {
+      const WORDS_PER_SET = 30;
+      const STORAGE_DRAFT_KEY = "vocab_test_active_draft_v3";
+      const STORAGE_VAULT_KEY = "vocab_test_saved_vault_v3";
+
+      // 내장 수능·고교 핵심 어휘 사전 (오프라인에서도 즉시 자동 해석)
+      const CORE_DICTIONARY = {
+        bewilder: "당황하게 하다, 어리둥절하게 하다",
+        allocation: "할당, 배분",
+        scrutinize: "면밀히 조사하다, 세심히 살피다",
+        proliferate: "급증하다, 확산되다",
+        ambiguous: "애매모호한, 여러 가지로 해석될 수 있는",
+        deteriorate: "악화되다, 저하되다",
+        contemplate: "심사숙고하다, 응시하다",
+        unprecedented: "전례 없는, 미증유의",
+        mitigate: "완화하다, 경감시키다",
+        plausible: "그럴듯한, 타당해 보이는",
+        arbitrary: "임의적인, 독단적인",
+        consolidate: "강화하다, 통합하다",
+        discrepancy: "불일치, 차이",
+        eloquent: "웅변의, 유창한, 설득력 있는",
+        fluctuate: "변동하다, 오르내리다",
+        incentive: "동기, 장려책, 유인",
+        lucrative: "수익성이 좋은, 돈벌이가 되는",
+        oblivious: "의식하지 못하는, 알아차리지 못하는",
+        pervasive: "만연하는, 널리 퍼져 있는",
+        vindicate: "정당성을 입증하다, 혐의를 벗겨주다",
+        accommodate: "수용하다, 편의를 도모하다",
+        adverse: "부정적인, 불리한, 역의",
+        aesthetic: "미학의, 심미적인",
+        alleviate: "완화하다, 경감하다",
+        anonymous: "익명의, 특색 없는",
+        apprehension: "불안, 염려, 이해",
+        articulate: "분명히 표현하다, 유창한",
+        ascertain: "확인하다, 규명하다",
+        augment: "증가시키다, 늘리다",
+        benevolent: "자비로운, 선행의",
+        coherent: "일관성 있는, 논리적인",
+        collaborate: "협력하다, 공동으로 일하다",
+        compelling: "강력한, 설득력 있는, 흥미진진한",
+        comprehensive: "포괄적인, 종합적인",
+        conceive: "상상하다, 고안하다, 품다",
+        concurrent: "동시에 발생하는, 공존하는",
+        conspicuous: "눈에 띄는, 뚜렷한",
+        contradict: "모순되다, 반박하다",
+        controversial: "논란이 많은",
+        conventional: "전통적인, 관습적인",
+        corroborate: "확증하다, 뒷받침하다",
+        credible: "믿을 수 있는, 신뢰할 만한",
+        culminate: "절정에 달하다, 끝나다",
+        cumbersome: "크고 무거운, 다루기 힘든",
+        deplete: "고갈시키다, 격감시키다",
+        deprive: "박탈하다, 빼앗다",
+        derive: "끌어내다, 유래하다",
+        diminish: "줄어들다, 약화시키다",
+        disseminate: "퍼뜨리다, 보급하다",
+        distort: "왜곡하다, 비틀다",
+        diverse: "다양한, 다른",
+        elaborate: "정교한, 상세히 설명하다",
+        elicit: "끌어내다, 유발하다",
+        emulate: "모방하다, 겨루다",
+        endorse: "지지하다, 승인하다",
+        enhance: "향상시키다, 높이다",
+        enigma: "수수께끼, 불가사의",
+        ephemeral: "단명하는, 덧없는",
+        eradicate: "근절하다, 뿌리 뽑다",
+        erratic: "불규칙한, 변덕스러운",
+        exacerbate: "악화시키다, 심화시키다",
+        exemplify: "전형적인 예가 되다, 예시하다",
+        exhaustive: "철저한, 완전한",
+        explicit: "명백한, 분명한",
+        facilitate: "용이하게 하다, 촉진하다",
+        feasible: "실행 가능한, 그럴듯한",
+        formidable: "어마어마한, 만만치 않은",
+        foster: "촉진하다, 육성하다",
+        fragile: "깨지기 쉬운, 취약한",
+        fundamental: "근본적인, 기본적인",
+        genuine: "진짜의, 진실한",
+        hamper: "방해하다, 저해하다",
+        hinder: "방해하다, 막다",
+        hypothetical: "가설의, 가상적인",
+        illuminate: "비추다, 밝히다, 해명하다",
+        imminent: "임박한, 촉박한",
+        impede: "방해하다, 지연시키다",
+        imperative: "필수적인, 긴급한, 명령",
+        implicit: "암묵적인, 내포된",
+        inadvertent: "부주의한, 우연한",
+        incorporate: "포함하다, 통합하다",
+        indigenous: "토착의, 고유의",
+        indispensable: "필수 불가결한",
+        inevitable: "피할 수 없는, 필연적인",
+        inherent: "내재하는, 타고난",
+        inhibit: "억제하다, 방해하다",
+        innovative: "혁신적인",
+        insight: "통찰력, 이해",
+        integrity: "진실성, 온전함, 고결",
+        intricate: "복잡한, 얽힌",
+        intrinsic: "고유한, 본질적인",
+        intuition: "직관, 직감",
+        jeopardize: "위태롭게 하다, 손상시키다",
+        legitimate: "합법적인, 정당한",
+        manifest: "나타내다, 명백한",
+        meticulous: "꼼꼼한, 세심한",
+        mundane: "일상적인, 세속적인",
+        negligible: "무시해도 될 정도의, 하찮은",
+        notorious: "악명 높은",
+        nuance: "미묘한 차이, 뉘앙스",
+        obsolete: "쓸모없게 된, 구식의",
+        paradigm: "패러다임, 전형적인 예",
+        paradox: "역설, 모순",
+        pragmatic: "실용적인, 현실적인",
+        precarious: "불안정한, 위태로운",
+        prevalent: "널리 퍼진, 유행하는",
+        profound: "깊은, 심오한",
+        prominent: "저명한, 두드러진",
+        provoke: "유발하다, 도발하다",
+        redundant: "불필요한, 중복되는",
+        reluctant: "꺼리는, 마지못해 하는",
+        resilient: "회복력이 있는, 탄력 있는",
+        rigorous: "엄격한, 철저한",
+        skeptical: "회의적인, 의심 많은",
+        spontaneous: "자발적인, 즉흥적인",
+        stringent: "엄격한, 긴박한",
+        substantial: "상당한, 실질적인",
+        subtle: "미묘한, 섬세한",
+        superficial: "표면적인, 피상적인",
+        tangible: "유형의, 만질 수 있는, 명백한",
+        tentative: "잠정적인, 시험적인",
+        ubiquitous: "어디에나 있는, 아주 흔한",
+        undermine: "약화시키다, 훼손하다",
+        versatile: "다재다능한, 다용도의",
+        viable: "실행 가능한, 생존 가능한",
+        vulnerable: "취약한, 상처받기 쉬운",
+        abandon: "버리다, 포기하다",
+        abolish: "폐지하다",
+        abrupt: "갑작스러운, 퉁명스러운",
+        absorb: "흡수하다, 열중시키다",
+        abstract: "추상적인, 개요",
+        abundant: "풍부한, 많은",
+        accelerate: "가속화하다, 촉진하다",
+        accessible: "접근 가능한, 이해하기 쉬운",
+        accomplish: "성취하다, 완수하다",
+        accumulate: "축적하다, 모으다",
+        accurate: "정확한, 정밀한",
+        acknowledge: "인정하다, 감사하다",
+        acquire: "얻다, 습득하다",
+        acute: "극심한, 예리한, 급성의",
+        adapt: "적응하다, 각색하다",
+        adequate: "적절한, 충분한",
+        adhere: "고수하다, 들러붙다",
+        adjacent: "인접한, 가까운",
+        adjust: "조정하다, 적응하다",
+        advocate: "옹호하다, 지지자",
+        affluent: "부유한, 풍족한",
+        aggravate: "악화시키다, 화나게 하다",
+        alienate: "소외시키다, 멀리하다",
+        allocate: "할당하다, 배분하다",
+        alter: "바꾸다, 변경하다",
+        alternative: "대안, 대체 가능한",
+        altruistic: "이타적인",
+        amend: "수정하다, 개정하다",
+        ample: "충분한, 풍부한",
+        analogy: "비유, 유사점",
+        anticipate: "예상하다, 기대하다",
+        apathy: "무관심, 냉담",
+        apparent: "분명한, 명백한",
+        appease: "달래다, 진정시키다",
+        appreciate: "진가를 인정하다, 감사하다, 감상하다",
+        appropriate: "적절한, 알맞은",
+        arbitrary: "임의적인, 독단적인",
+        arduous: "힘든, 고된",
+        arid: "메마른, 건조한",
+        arrogant: "오만한, 거만한",
+        aspire: "열망하다, 동경하다",
+        assert: "주장하다, 단언하다",
+        assess: "평가하다, 산정하다",
+        assign: "할당하다, 배정하다",
+        assimilate: "동화되다, 흡수하다",
+        associate: "연상하다, 관련짓다, 동료",
+        assume: "가정하다, 떠맡다",
+        assure: "보장하다, 확신시키다",
+        astute: "기민한, 통찰력 있는",
+        attain: "달성하다, 이루다",
+        attribute: "~의 탓으로 돌리다, 속성",
+        audacious: "대담한, 뻔뻔스러운",
+        authentic: "진짜의, 진품의",
+        autonomous: "자율적인, 자치의",
+        avert: "피하다, 막다, 돌리다",
+        baffle: "당황하게 하다, 좌절시키다",
+        banish: "추방하다, 떨쳐버리다",
+        barren: "척박한, 불모의",
+        belittle: "경시하다, 얕보다",
+        beneficial: "유익한, 이로운",
+        betray: "배신하다, 드러내다",
+        bias: "편견, 선입견",
+        bizarre: "기이한, 특이한",
+        blatant: "노골적인, 뻔뻔스러운",
+        bleak: "암울한, 황량한",
+        boast: "자랑하다, 뽐내다",
+        bolster: "북돋우다, 강화하다",
+        breach: "위반, 불이행, 틈",
+        candid: "솔직한, 숨김없는",
+        capricious: "변덕스러운",
+        catastrophe: "대참사, 큰 재앙",
+        cautious: "조심스러운, 신중한",
+        cease: "중단하다, 그치다",
+        chronic: "만성적인, 장기간의",
+        circumstance: "상황, 환경",
+        cite: "인용하다, 언급하다",
+        clarify: "명확히 하다, 해명하다",
+        coincide: "동시에 일어나다, 일치하다",
+        collapse: "붕괴하다, 무너지다",
+        commence: "시작하다, 개시하다",
+        commodity: "상품, 원자재",
+        compassion: "연민, 동정심",
+        compatible: "양립할 수 있는, 호환되는",
+        compensate: "보상하다, 벌충하다",
+        competent: "유능한, 능숙한",
+        complacent: "자기만족적인, 현실에 안주하는",
+        complement: "보완하다, 보충물",
+        comply: "따르다, 준수하다",
+        component: "구성 요소, 부품",
+        compromise: "타협하다, 절충안",
+        conceal: "숨기다, 감추다",
+        concede: "인정하다, 양보하다",
+        condemn: "비난하다, 선고를 내리다",
+        confine: "한정하다, 가두다",
+        conform: "순응하다, 따르다",
+        confront: "직면하다, 맞서다",
+        conscientious: "양심적인, 성실한",
+        consensus: "합의, 의견 일치",
+        consequence: "결과, 중요성",
+        conserve: "보존하다, 아끼다",
+        considerable: "상당한, 많은",
+        consistent: "일관된, 일치하는",
+        constitute: "구성하다, 제정하다",
+        constrain: "강요하다, 제한하다",
+        contaminate: "오염시키다",
+        contempt: "경멸, 멸시",
+        contend: "주장하다, 다투다",
+        context: "맥락, 전후 사정",
+        contingent: "~에 달려 있는, 우발적인",
+        contribute: "기여하다, 원인이 되다",
+        converge: "모여들다, 수렴하다",
+        convey: "전달하다, 운반하다",
+        convince: "확신시키다, 납득시키다",
+        cope: "대처하다, 극복하다",
+        counterpart: "상대방, 대응물",
+        crucial: "중대한, 결정적인",
+        cultivate: "경작하다, 기르다, 함양하다",
+        curb: "억제하다, 제한하다",
+        cynical: "냉소적인, 비꼬는",
+        daunting: "위압적인, 주눅 들게 하는",
+        deceive: "속이다, 기만하다",
+        decisive: "결정적인, 단호한",
+        decline: "감소하다, 거절하다, 쇠퇴",
+        dedicate: "바치다, 헌신하다",
+        deduce: "추론하다, 연역하다",
+        deficient: "부족한, 결핍된",
+        defy: "반항하다, 무시하다",
+        deliberate: "고의적인, 신중한, 숙고하다",
+        delicate: "섬세한, 연약한, 미묘한",
+        demonstrate: "입증하다, 시위하다, 보여주다",
+        denote: "나타내다, 의미하다",
+        denounce: "비난하다, 고발하다",
+        depict: "묘사하다, 그리다",
+        designate: "지정하다, 지명하다",
+        despise: "경멸하다, 얕보다",
+        detect: "발견하다, 감지하다",
+        deter: "단념시키다, 막다",
+        detrimental: "해로운, 불리한",
+        devastate: "황폐화시키다, 큰 충격을 주다",
+        deviate: "벗어나다, 일탈하다",
+        devise: "고안하다, 발명하다",
+        devote: "바치다, 헌신하다",
+        differentiate: "구별하다, 차별화하다",
+        dilemma: "진퇴양난, 딜레마",
+        diligent: "부지런한, 근면한",
+        discern: "분별하다, 알아차리다",
+        disclose: "드러내다, 폭로하다",
+        discrete: "별개의, 분리된",
+        discriminate: "차별하다, 구별하다",
+        disguise: "변장하다, 숨기다",
+        dismiss: "해고하다, 묵살하다",
+        disperse: "흩어지다, 분산시키다",
+        dispute: "논쟁, 분쟁, 반박하다",
+        disrupt: "방해하다, 붕괴시키다",
+        distinct: "뚜렷한, 별개의",
+        distinguish: "구별하다, 식별하다",
+        distract: "산만하게 하다, 주의를 딴 데로 돌리다",
+        divert: "방향을 바꾸다, 주의를 돌리다",
+        domain: "영역, 분야, 영토",
+        domestic: "국내의, 가정의",
+        dominate: "지배하다, 우세하다",
+        drastic: "과감한, 급격한",
+        dubious: "의심스러운, 모호한",
+        durable: "내구성이 있는, 오래가는",
+        dynamic: "역동적인, 활발한",
+        eccentric: "괴짜의, 기이한",
+        eligible: "자격이 있는, 적격의",
+        eliminate: "제거하다, 없애다",
+        elusive: "포착하기 어려운, 파악하기 힘든",
+        embark: "승선하다, 착수하다",
+        embed: "깊이 박다, 끼워 넣다",
+        embrace: "포옹하다, 수용하다",
+        emerge: "나타나다, 부상하다",
+        eminent: "저명한, 탁월한",
+        emit: "내뿜다, 방출하다",
+        empirical: "경험적인, 실증적인",
+        encompass: "포함하다, 아우르다",
+        encounter: "마주치다, 직면하다",
+        endeavor: "노력, 시도, 노력하다",
+        endure: "견디다, 인내하다",
+        enforce: "시행하다, 집행하다",
+        engage: "관여하다, 사로잡다",
+        enlighten: "계몽하다, 이해시키다",
+        ensue: "뒤따르다, 결과로 일어나다",
+        entail: "수반하다, 필요로 하다",
+        entice: "유혹하다, 꾀다",
+        entitle: "자격을 주다, 제목을 붙이다",
+        entity: "실체, 독립체",
+        envisage: "상상하다, 계획하다",
+        equilibrium: "균형, 평형",
+        equivalent: "동등한, 상당하는",
+        erode: "침식하다, 약화시키다",
+        escalate: "확대되다, 고조되다",
+        essence: "본질, 정수",
+        establish: "설립하다, 확립하다",
+        esteem: "존경, 존중하다",
+        estimate: "추정하다, 견적",
+        evade: "피하다, 회피하다",
+        evaluate: "평가하다",
+        evoke: "불러일으키다, 환기하다",
+        evolve: "진화하다, 발전하다",
+        exaggerate: "과장하다",
+        exceed: "초과하다, 넘어서다",
+        exclude: "배제하다, 제외하다",
+        exempt: "면제된, 면제하다",
+        exert: "발휘하다, 행사하다",
+        exhaust: "고갈시키다, 지치게 하다",
+        exhibit: "전시하다, 보여주다",
+        exotic: "이국적인, 외래의",
+        expedite: "신속히 처리하다, 촉진하다",
+        exploit: "착취하다, 이용하다, 위업",
+        expose: "노출시키다, 폭로하다",
+        exquisite: "정교한, 매우 아름다운",
+        extinct: "멸종된, 사라진",
+        extract: "추출하다, 발췌하다",
+        extravagant: "사치스러운, 낭비하는"
+      };
+
+      const SAMPLE_30 = [
+        { word: "bewilder", meaning: "당황하게 하다, 어리둥절하게 하다" },
+        { word: "allocation", meaning: "할당, 배분" },
+        { word: "scrutinize", meaning: "면밀히 조사하다, 세심히 살피다" },
+        { word: "proliferate", meaning: "급증하다, 확산되다" },
+        { word: "ambiguous", meaning: "애매모호한, 여러 가지로 해석될 수 있는" },
+        { word: "deteriorate", meaning: "악화되다, 저하되다" },
+        { word: "contemplate", meaning: "심사숙고하다, 응시하다" },
+        { word: "unprecedented", meaning: "전례 없는, 미증유의" },
+        { word: "mitigate", meaning: "완화하다, 경감시키다" },
+        { word: "plausible", meaning: "그럴듯한, 타당해 보이는" },
+        { word: "arbitrary", meaning: "임의적인, 독단적인" },
+        { word: "consolidate", meaning: "강화하다, 통합하다" },
+        { word: "discrepancy", meaning: "불일치, 차이" },
+        { word: "eloquent", meaning: "웅변의, 유창한, 설득력 있는" },
+        { word: "fluctuate", meaning: "변동하다, 오르내리다" },
+        { word: "incentive", meaning: "동기, 장려책, 유인" },
+        { word: "lucrative", meaning: "수익성이 좋은, 돈벌이가 되는" },
+        { word: "oblivious", meaning: "의식하지 못하는, 알아차리지 못하는" },
+        { word: "pervasive", meaning: "만연하는, 널리 퍼져 있는" },
+        { word: "vindicate", meaning: "정당성을 입증하다, 혐의를 벗겨주다" },
+        { word: "accommodate", meaning: "수용하다, 편의를 도모하다" },
+        { word: "aesthetic", meaning: "미학의, 심미적인" },
+        { word: "alleviate", meaning: "완화하다, 경감하다" },
+        { word: "articulate", meaning: "분명히 표현하다, 유창한" },
+        { word: "ascertain", meaning: "확인하다, 규명하다" },
+        { word: "compelling", meaning: "강력한, 설득력 있는" },
+        { word: "conspicuous", meaning: "눈에 띄는, 뚜렷한" },
+        { word: "corroborate", meaning: "확증하다, 뒷받침하다" },
+        { word: "disseminate", meaning: "퍼뜨리다, 보급하다" },
+        { word: "ephemeral", meaning: "단명하는, 덧없는" }
+      ];
+
+      function makeEmptySet() {
+        return {
+          slots: Array.from({ length: WORDS_PER_SET }, () => ({
+            word: "",
+            meaning: "",
+            lastWord: "",
+            loading: false,
+            hideType: Math.random() < 0.5 ? "meaning" : "word"
+          })),
+          shuffledOrder: Array.from({ length: WORDS_PER_SET }, (_, i) => i)
+        };
+      }
+
+      const state = {
+        currentDocId: "doc_" + Date.now(),
+        title: "워드마스터 하이스트 Day 1",
+        subtitle: "핵심 표제어 30문항 테스트",
+        showName: true,
+        showDate: true,
+        showScore: true,
+        includeAnswerKey: true,
+        mode: "en-to-ko", // 'en-to-ko' | 'ko-to-en' | 'mixed'
+        order: "seq", // 'seq' | 'rand'
+        cols: 2, // 2 | 1
+        activeSetIdx: 0,
+        sets: [makeEmptySet()],
+        vault: [],
+        zoom: 1,
+        autoFit: true
+      };
+
+      const translationMemory = new Map();
+
+      const $ = id => document.getElementById(id);
+
+      let toastTimer = null;
+      function showToast(message) {
+        const banner = $("toast-banner");
+        $("toast-text").textContent = message;
+        banner.classList.remove("translate-y-16", "opacity-0");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          banner.classList.add("translate-y-16", "opacity-0");
+        }, 2600);
+      }
+
+      function escapeHtml(text) {
+        return String(text || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      // =========================================================
+      // 로컬 스토리지 자동 저장 및 보관함 관리
+      // =========================================================
+      function saveDraftToLocal() {
+        try {
+          const payload = {
+            currentDocId: state.currentDocId,
+            title: state.title,
+            subtitle: state.subtitle,
+            showName: state.showName,
+            showDate: state.showDate,
+            showScore: state.showScore,
+            includeAnswerKey: state.includeAnswerKey,
+            mode: state.mode,
+            order: state.order,
+            cols: state.cols,
+            activeSetIdx: state.activeSetIdx,
+            sets: state.sets.map(set => ({
+              shuffledOrder: set.shuffledOrder,
+              slots: set.slots.map(s => ({
+                word: s.word,
+                meaning: s.meaning,
+                lastWord: s.lastWord,
+                hideType: s.hideType
+              }))
+            }))
+          };
+          localStorage.setItem(STORAGE_DRAFT_KEY, JSON.stringify(payload));
+          const badge = $("autosave-badge");
+          badge.textContent = "● 자동 저장됨";
+        } catch (e) {
+          // Ignore storage quota errors
+        }
+      }
+
+      function loadVaultFromLocal() {
+        try {
+          const raw = localStorage.getItem(STORAGE_VAULT_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              state.vault = parsed;
+            }
+          }
+        } catch (e) {
+          state.vault = [];
+        }
+        $("vault-count-header").textContent = state.vault.length;
+      }
+
+      function saveVaultToLocal() {
+        try {
+          localStorage.setItem(STORAGE_VAULT_KEY, JSON.stringify(state.vault));
+        } catch (e) {
+          // Ignore storage error
+        }
+        $("vault-count-header").textContent = state.vault.length;
+      }
+
+      function saveCurrentToVault() {
+        const cleanTitle = state.title.trim() || "제목 없는 단어장";
+        const totalWords = state.sets.reduce(
+          (acc, set) => acc + set.slots.filter(s => s.word.trim() !== "").length,
+          0
+        );
+
+        const snapshot = {
+          id: state.currentDocId,
+          title: cleanTitle,
+          subtitle: state.subtitle,
+          updatedAt: Date.now(),
+          totalWords,
+          sets: state.sets.map(set => ({
+            shuffledOrder: set.shuffledOrder,
+            slots: set.slots.map(s => ({
+              word: s.word,
+              meaning: s.meaning,
+              lastWord: s.lastWord,
+              hideType: s.hideType
+            }))
+          }))
+        };
+
+        const existingIdx = state.vault.findIndex(item => item.id === state.currentDocId);
+        if (existingIdx >= 0) {
+          state.vault[existingIdx] = snapshot;
+        } else {
+          state.vault.unshift(snapshot);
+        }
+
+        saveVaultToLocal();
+        renderVaultList();
+        showToast(`'${cleanTitle}' 단어장이 보관함에 영구 저장되었습니다!`);
+      }
+
+      function loadDocFromVault(docId) {
+        const target = state.vault.find(v => v.id === docId);
+        if (!target) return;
+
+        state.currentDocId = target.id;
+        state.title = target.title || "제목 없는 단어장";
+        state.subtitle = target.subtitle || "";
+        state.activeSetIdx = 0;
+
+        if (Array.isArray(target.sets) && target.sets.length > 0) {
+          state.sets = target.sets.map(set => ({
+            shuffledOrder:
+              Array.isArray(set.shuffledOrder) && set.shuffledOrder.length === WORDS_PER_SET
+                ? set.shuffledOrder
+                : Array.from({ length: WORDS_PER_SET }, (_, i) => i),
+            slots: Array.from({ length: WORDS_PER_SET }, (_, i) => {
+              const src = set.slots && set.slots[i] ? set.slots[i] : {};
+              return {
+                word: String(src.word || ""),
+                meaning: String(src.meaning || ""),
+                lastWord: String(src.lastWord || src.word || ""),
+                loading: false,
+                hideType: src.hideType === "word" ? "word" : "meaning"
+              };
+            })
+          }));
+        } else {
+          state.sets = [makeEmptySet()];
+        }
+
+        $("input-test-title").value = state.title;
+        $("input-test-subtitle").value = state.subtitle;
+
+        saveDraftToLocal();
+        renderSetTabs();
+        renderWordSlots();
+        renderA4Preview();
+        $("vault-modal").classList.add("hidden");
+        showToast(`'${state.title}' 단어장을 불러왔습니다.`);
+      }
+
+      // =========================================================
+      // 비동기 영단어 자동 해석 엔진 (타임아웃 2.5초, 논블로킹)
+      // =========================================================
+      async function fetchKoreanMeaning(rawWord) {
+        const trimmed = rawWord.trim();
+        if (!trimmed) return "";
+
+        const key = trimmed.toLowerCase();
+        if (translationMemory.has(key)) {
+          return translationMemory.get(key);
+        }
+
+        // 1순위: 내장 수능·고교 핵심 어휘 사전 (0ms 즉시 반환)
+        if (CORE_DICTIONARY[key]) {
+          translationMemory.set(key, CORE_DICTIONARY[key]);
+          return CORE_DICTIONARY[key];
+        }
+
+        // 2순위: 비동기 온라인 사전/번역 API (2.5초 제한)
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 2500);
+          const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ko&dt=t&q=${encodeURIComponent(trimmed)}`;
+          const res = await fetch(url, { signal: controller.signal });
+          clearTimeout(timer);
+
+          if (res.ok) {
+            const data = await res.json();
+            const translated = Array.isArray(data && data[0])
+              ? data[0].map(item => (item && item[0]) || "").join("").trim()
+              : "";
+            if (translated && translated.toLowerCase() !== key) {
+              const cleanMeaning = translated.replace(/\.$/, "");
+              translationMemory.set(key, cleanMeaning);
+              return cleanMeaning;
+            }
+          }
+        } catch (e) {
+          // 네트워크 지연/오프라인 시 폴백
+        }
+
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 2500);
+          const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(trimmed)}&langpair=en|ko`;
+          const res = await fetch(url, { signal: controller.signal });
+          clearTimeout(timer);
+
+          if (res.ok) {
+            const data = await res.json();
+            const text = (data && data.responseData && data.responseData.translatedText) || "";
+            if (text && text.toLowerCase() !== key && !text.includes("MYMEMORY WARNING")) {
+              const cleanMeaning = text.trim().replace(/\.$/, "");
+              translationMemory.set(key, cleanMeaning);
+              return cleanMeaning;
+            }
+          }
+        } catch (e) {
+          // Silent fallback
+        }
+
+        return "";
+      }
+
+      async function autoTranslateSlot(setIdx, slotIdx, force = false) {
+        const targetSet = state.sets[setIdx];
+        if (!targetSet) return;
+        const slot = targetSet.slots[slotIdx];
+        if (!slot) return;
+
+        const currentWord = slot.word.trim();
+        if (!currentWord) return;
+
+        if (!force && slot.meaning.trim() !== "" && slot.lastWord.toLowerCase() === currentWord.toLowerCase()) {
+          return;
+        }
+
+        slot.loading = true;
+        if (setIdx === state.activeSetIdx) {
+          const spinEl = $(`spinner-${slotIdx}`);
+          if (spinEl) spinEl.classList.remove("hidden");
+        }
+
+        const resultMeaning = await fetchKoreanMeaning(currentWord);
+
+        slot.loading = false;
+        if (slot.word.trim().toLowerCase() === currentWord.toLowerCase()) {
+          if (resultMeaning) {
+            slot.meaning = resultMeaning;
+            slot.lastWord = currentWord;
+          }
+        }
+
+        if (setIdx === state.activeSetIdx) {
+          const spinEl = $(`spinner-${slotIdx}`);
+          if (spinEl) spinEl.classList.add("hidden");
+
+          const mInput = $(`meaning-box-${slotIdx}`);
+          if (mInput && document.activeElement !== mInput) {
+            mInput.value = slot.meaning;
+          }
+        }
+
+        saveDraftToLocal();
+        renderA4Preview();
+      }
+
+      async function translateAllMissingInSet() {
+        const setIdx = state.activeSetIdx;
+        const currentSet = state.sets[setIdx];
+        if (!currentSet) return;
+
+        const targets = currentSet.slots
+          .map((s, idx) => ({ s, idx }))
+          .filter(item => item.s.word.trim() !== "" && item.s.meaning.trim() === "");
+
+        if (targets.length === 0) {
+          showToast("해석할 빈 단어 칸이 없습니다.");
+          return;
+        }
+
+        showToast(`${targets.length}개 단어를 자동 해석하는 중입니다...`);
+        for (let i = 0; i < targets.length; i += 5) {
+          const batch = targets.slice(i, i + 5);
+          await Promise.all(batch.map(item => autoTranslateSlot(setIdx, item.idx, true)));
+        }
+        showToast("모든 단어의 자동 해석이 완료되었습니다!");
+      }
+
+      // =========================================================
+      // UI 렌더링 (세트 탭, 30단어 슬롯, 보관함 목록, A4 시험지)
+      // =========================================================
+      function renderSetTabs() {
+        const container = $("set-tabs-container");
+        container.innerHTML = state.sets
+          .map((_, idx) => {
+            const isActive = idx === state.activeSetIdx;
+            return `
+              <div class="inline-flex items-center">
+                <button
+                  type="button"
+                  data-set-tab="${idx}"
+                  class="set-tab-btn px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${
+                    isActive
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }"
+                >
+                  ${idx + 1}회차 (30단어)
+                </button>
+                ${
+                  state.sets.length > 1
+                    ? `<button
+                        type="button"
+                        data-remove-set="${idx}"
+                        title="세트 삭제"
+                        class="remove-set-btn ml-0.5 px-1.5 py-1 rounded-md text-[11px] font-bold text-slate-400 hover:text-rose-600 cursor-pointer"
+                      >✕</button>`
+                    : ""
+                }
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      function updateFilledBadge() {
+        const currentSet = state.sets[state.activeSetIdx];
+        if (!currentSet) return;
+        const count = currentSet.slots.filter(s => s.word.trim() !== "").length;
+        $("filled-count-badge").textContent = `${count} / ${WORDS_PER_SET}`;
+      }
+
+      function renderWordSlots() {
+        const currentSet = state.sets[state.activeSetIdx];
+        if (!currentSet) return;
+
+        $("word-slots-list").innerHTML = currentSet.slots
+          .map((slot, idx) => {
+            const num = idx + 1;
+            return `
+              <div class="px-3 py-1.5 grid grid-cols-[36px_1fr_1.15fr] gap-2 items-center hover:bg-slate-50">
+                <div id="num-label-${idx}" class="text-center text-xs font-extrabold ${
+              slot.word.trim() ? "text-blue-600" : "text-slate-400"
+            }">
+                  ${num}
+                </div>
+                <div>
+                  <input
+                    id="word-box-${idx}"
+                    type="text"
+                    data-slot="${idx}"
+                    value="${escapeHtml(slot.word)}"
+                    placeholder="${num}번 영단어"
+                    autocomplete="off"
+                    spellcheck="false"
+                    class="word-input w-full px-2.5 py-1.5 text-xs font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+                <div class="relative flex items-center">
+                  <input
+                    id="meaning-box-${idx}"
+                    type="text"
+                    data-slot="${idx}"
+                    value="${escapeHtml(slot.meaning)}"
+                    placeholder="자동 해석됨"
+                    class="meaning-input w-full pl-2.5 pr-7 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                  <span id="spinner-${idx}" class="${slot.loading ? "" : "hidden"} absolute right-2 text-blue-600">
+                    <svg class="w-3.5 h-3.5 spinner" viewBox="0 0 24 24" fill="none">
+                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                    </svg>
+                  </span>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        updateFilledBadge();
+      }
+
+      function renderVaultList() {
+        const container = $("vault-items-container");
+        if (state.vault.length === 0) {
+          container.innerHTML = `
+            <div class="text-center py-12 px-4 text-xs text-slate-400 space-y-2">
+              <p class="font-bold text-slate-500">아직 보관함에 저장된 단어장이 없습니다.</p>
+              <p>단어를 입력한 뒤 상단 '보관함에 저장' 버튼을 누르면 언제든 다시 꺼내 쓸 수 있습니다.</p>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = state.vault
+          .map(item => {
+            const d = new Date(item.updatedAt || Date.now());
+            const dateStr = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(
+              d.getDate()
+            ).padStart(2, "0")}`;
+            const isCurrent = item.id === state.currentDocId;
+
+            return `
+              <div class="p-3.5 rounded-2xl border ${
+                isCurrent ? "border-blue-600 bg-blue-50/50" : "border-slate-200 bg-white hover:border-slate-300"
+              } space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <h4 class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(item.title)}</h4>
+                      ${
+                        isCurrent
+                          ? '<span class="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold">편집중</span>'
+                          : ""
+                      }
+                    </div>
+                    <p class="text-[11px] text-slate-500 truncate mt-0.5">${escapeHtml(item.subtitle || "")}</p>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold shrink-0">
+                    ${item.totalWords || 0}단어
+                  </span>
+                </div>
+
+                <div class="flex items-center justify-between pt-1 border-t border-slate-100">
+                  <span class="text-[11px] text-slate-400">저장일: ${dateStr}</span>
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-load-doc="${item.id}"
+                      class="btn-load-vault-doc px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      불러오기
+                    </button>
+                    <button
+                      type="button"
+                      data-del-doc="${item.id}"
+                      class="btn-del-vault-doc px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-bold cursor-pointer"
+                    >
+                      삭제
+                    </button>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      // =========================================================
+      // 실시간 A4 시험지 & 정답지 렌더링
+      // =========================================================
+      function renderA4Preview() {
+        updateFilledBadge();
+        let allPagesHtml = "";
+        let totalPageCount = 0;
+
+        state.sets.forEach((setObj, setIdx) => {
+          const orderIndices =
+            state.order === "rand"
+              ? setObj.shuffledOrder
+              : Array.from({ length: WORDS_PER_SET }, (_, i) => i);
+
+          const orderedSlots = orderIndices.map(i => setObj.slots[i]);
+          const filledCount = setObj.slots.filter(s => s.word.trim() !== "").length || WORDS_PER_SET;
+
+          const setSuffix = state.sets.length > 1 ? ` (${setIdx + 1}회차)` : "";
+          const pageTitle = (state.title.trim() || "영단어 테스트지") + setSuffix;
+
+          allPagesHtml += createA4SheetHtml({
+            title: pageTitle,
+            subtitle: state.subtitle,
+            slots: orderedSlots,
+            isAnswer: false,
+            filledCount
+          });
+          totalPageCount++;
+
+          if (state.includeAnswerKey) {
+            allPagesHtml += createA4SheetHtml({
+              title: pageTitle,
+              subtitle: state.subtitle,
+              slots: orderedSlots,
+              isAnswer: true,
+              filledCount
+            });
+            totalPageCount++;
+          }
+        });
+
+        $("preview-zoom-wrapper").innerHTML = allPagesHtml;
+        $("preview-page-summary").textContent = state.includeAnswerKey
+          ? `시험지 + 정답지 (총 ${totalPageCount}페이지)`
+          : `시험지 전용 (총 ${totalPageCount}페이지)`;
+        $("mobile-page-badge").textContent = totalPageCount;
+
+        applyPreviewZoom();
+      }
+
+      function createA4SheetHtml({ title, subtitle, slots, isAnswer, filledCount }) {
+        const badgeHtml = isAnswer
+          ? `<span class="inline-block ml-2 px-2 py-0.5 text-[11px] font-extrabold rounded bg-rose-600 text-white align-middle">정답지 (ANSWER KEY)</span>`
+          : `<span class="inline-block ml-2 px-2 py-0.5 text-[11px] font-bold rounded bg-slate-900 text-white align-middle">TEST</span>`;
+
+        const metaFields = [];
+        if (state.showDate) metaFields.push(`<span>날짜 : ______월 ______일</span>`);
+        if (state.showName) metaFields.push(`<span>이름 : ______________</span>`);
+        if (state.showScore) {
+          metaFields.push(
+            `<span class="font-bold text-slate-900">점수 : <span class="inline-block w-9 border-b border-slate-700 text-center">${
+              isAnswer ? filledCount : ""
+            }</span> / ${filledCount}</span>`
+          );
+        }
+
+        const metaRowHtml =
+          metaFields.length > 0
+            ? `<div class="mt-2 pt-2 border-t border-slate-300 flex flex-wrap items-center justify-end gap-x-5 gap-y-1 text-xs text-slate-700 font-medium">
+                ${metaFields.join("")}
+              </div>`
+            : "";
+
+        let tableHtml = "";
+        if (state.cols === 1) {
+          const rows = slots
+            .map((item, idx) => `<tr>${buildRowCells(item, idx + 1, isAnswer)}</tr>`)
+            .join("");
+          tableHtml = `
+            <table class="exam-table col-1 mt-3">
+              <thead>
+                <tr>
+                  <th style="width: 44px;">No.</th>
+                  <th style="width: 38%;">영단어 (Word)</th>
+                  <th>한글 뜻 (Meaning)</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          `;
+        } else {
+          const half = 15;
+          let rows = "";
+          for (let r = 0; r < half; r++) {
+            const leftCells = buildRowCells(slots[r], r + 1, isAnswer);
+            const rightCells = buildRowCells(slots[half + r], half + r + 1, isAnswer);
+            rows += `
+              <tr>
+                ${leftCells}
+                <td style="width: 8px; border-top: none; border-bottom: none; background: transparent; padding: 0;"></td>
+                ${rightCells}
+              </tr>
+            `;
+          }
+          tableHtml = `
+            <table class="exam-table col-2 mt-3">
+              <thead>
+                <tr>
+                  <th style="width: 34px;">No.</th>
+                  <th style="width: 21%;">영단어</th>
+                  <th>뜻</th>
+                  <th style="width: 8px; border-top: none; border-bottom: none; background: transparent; padding: 0;"></th>
+                  <th style="width: 34px;">No.</th>
+                  <th style="width: 21%;">영단어</th>
+                  <th>뜻</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          `;
+        }
+
+        const modeTextMap = {
+          "en-to-ko": "뜻 쓰기 (영어 → 한글)",
+          "ko-to-en": "단어 쓰기 (한글 → 영어)",
+          mixed: "랜덤 혼합 출제"
+        };
+
+        return `
+          <article class="a4-page">
+            <div>
+              <div class="border-2 border-slate-900 rounded-lg px-4 py-3 bg-slate-50/70">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 class="text-lg font-extrabold text-slate-900 tracking-tight">
+                      ${escapeHtml(title)}
+                      ${badgeHtml}
+                    </h2>
+                    ${
+                      subtitle
+                        ? `<p class="text-xs text-slate-600 font-medium mt-0.5">${escapeHtml(subtitle)}</p>`
+                        : ""
+                    }
+                  </div>
+                  <span class="text-[11px] font-bold text-slate-500 shrink-0">${modeTextMap[state.mode]}</span>
+                </div>
+                ${metaRowHtml}
+              </div>
+              ${tableHtml}
+            </div>
+
+            <footer class="pt-2 mt-2 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-400">
+              <span>${isAnswer ? "※ 채점용 정답지입니다." : "※ 철자와 뜻을 정확하게 기입하세요. (총 30문항)"}</span>
+              <span class="font-bold text-slate-500">${isAnswer ? "ANSWER KEY" : "VOCABULARY TEST"}</span>
+            </footer>
+          </article>
+        `;
+      }
+
+      function buildRowCells(item, num, isAnswer) {
+        const hasWord = item && item.word.trim() !== "";
+        let hideWord = false;
+        let hideMeaning = false;
+
+        if (state.mode === "en-to-ko") hideMeaning = true;
+        else if (state.mode === "ko-to-en") hideWord = true;
+        else if (state.mode === "mixed") {
+          if (item.hideType === "word") hideWord = true;
+          else hideMeaning = true;
+        }
+
+        const wText = escapeHtml(item.word);
+        const mText = escapeHtml(item.meaning);
+
+        let wordCell = "";
+        if (!hasWord) {
+          wordCell = `<span class="inline-block w-full h-4"></span>`;
+        } else if (hideWord) {
+          wordCell = isAnswer
+            ? `<span class="font-bold text-blue-700">${wText}</span>`
+            : `<span class="inline-block w-full h-4"></span>`;
+        } else {
+          wordCell = `<span class="font-bold text-slate-900">${wText}</span>`;
+        }
+
+        let meaningCell = "";
+        if (!hasWord && !mText) {
+          meaningCell = `<span class="inline-block w-full h-4"></span>`;
+        } else if (hideMeaning) {
+          meaningCell = isAnswer
+            ? `<span class="font-bold text-rose-600">${mText}</span>`
+            : `<span class="inline-block w-full h-4"></span>`;
+        } else {
+          meaningCell = `<span class="text-slate-800">${mText}</span>`;
+        }
+
+        return `
+          <td class="text-center font-bold text-slate-500 bg-slate-50/70">${num}</td>
+          <td>${wordCell}</td>
+          <td>${meaningCell}</td>
+        `;
+      }
+
+      function applyPreviewZoom() {
+        const scrollContainer = $("preview-scroll");
+        const wrapper = $("preview-zoom-wrapper");
+        const availWidth = scrollContainer.clientWidth - 40;
+        const a4WidthPx = 794;
+
+        if (state.autoFit && availWidth > 0) {
+          const fitRatio = Math.min(1, Math.max(0.4, availWidth / a4WidthPx));
+          state.zoom = Number(fitRatio.toFixed(2));
+        }
+
+        wrapper.style.transform = `scale(${state.zoom})`;
+        $("zoom-percent-text").textContent = `${Math.round(state.zoom * 100)}%`;
+
+        const pages = wrapper.querySelectorAll(".a4-page");
+        if (pages.length > 0) {
+          const singleH = pages[0].offsetHeight || 1123;
+          wrapper.style.height = `${pages.length * (singleH + 24) * state.zoom}px`;
+        }
+      }
+
+      // 여러 줄 텍스트를 30개 단위 세트에 순차 배정하고 자동 해석
+      async function distributeLinesAcrossSets(startSetIdx, startSlotIdx, rawText) {
+        const lines = rawText
+          .split(/\r?\n/)
+          .map(l => l.trim())
+          .filter(Boolean);
+
+        if (lines.length === 0) return;
+
+        let sIdx = startSetIdx;
+        let slotIdx = startSlotIdx;
+        const pendingTranslations = [];
+
+        lines.forEach(line => {
+          const cleaned = line.replace(/^\d+[\.\)]\s+/, "");
+          let word = "";
+          let meaning = "";
+
+          if (cleaned.includes("\t")) {
+            const parts = cleaned.split("\t").map(p => p.trim()).filter(Boolean);
+            word = parts[0] || "";
+            meaning = parts.slice(1).join(", ");
+          } else {
+            const match = cleaned.match(/^(.+?)\s*(?:[-–—:=]|\/)\s*(.+)$/);
+            if (match) {
+              word = match[1].trim();
+              meaning = match[2].trim();
+            } else {
+              word = cleaned;
+            }
+          }
+
+          if (!word) return;
+
+          if (slotIdx >= WORDS_PER_SET) {
+            sIdx++;
+            slotIdx = 0;
+            if (!state.sets[sIdx]) {
+              state.sets.push(makeEmptySet());
+            }
+          }
+
+          const slot = state.sets[sIdx].slots[slotIdx];
+          slot.word = word;
+          if (meaning) {
+            slot.meaning = meaning;
+            slot.lastWord = word;
+          } else {
+            slot.meaning = "";
+            slot.lastWord = "";
+            pendingTranslations.push({ setIdx: sIdx, slotIdx });
+          }
+          slotIdx++;
+        });
+
+        saveDraftToLocal();
+        renderSetTabs();
+        renderWordSlots();
+        renderA4Preview();
+
+        if (pendingTranslations.length > 0) {
+          showToast(`${pendingTranslations.length}개 단어를 자동 해석하는 중입니다...`);
+          for (let i = 0; i < pendingTranslations.length; i += 5) {
+            const chunk = pendingTranslations.slice(i, i + 5);
+            await Promise.all(chunk.map(t => autoTranslateSlot(t.setIdx, t.slotIdx, true)));
+          }
+          showToast("모든 단어의 자동 해석이 완료되었습니다!");
+        } else {
+          showToast(`${lines.length}개 단어가 입력되었습니다.`);
+        }
+      }
+
+      // 커스텀 확인 대화상자
+      function askConfirm(title, message) {
+        return new Promise(resolve => {
+          $("confirm-modal-title").textContent = title;
+          $("confirm-modal-msg").textContent = message;
+          $("custom-confirm-modal").classList.remove("hidden");
+
+          const done = answer => {
+            $("custom-confirm-modal").classList.add("hidden");
+            $("btn-confirm-yes").removeEventListener("click", onYes);
+            $("btn-confirm-no").removeEventListener("click", onNo);
+            resolve(answer);
+          };
+
+          const onYes = () => done(true);
+          const onNo = () => done(false);
+
+          $("btn-confirm-yes").addEventListener("click", onYes);
+          $("btn-confirm-no").addEventListener("click", onNo);
+        });
+      }
+
+      // =========================================================
+      // 이벤트 바인딩
+      // =========================================================
+      function bindAllEvents() {
+        $("input-test-title").addEventListener("input", e => {
+          state.title = e.target.value;
+          saveDraftToLocal();
+          renderA4Preview();
+        });
+
+        $("input-test-subtitle").addEventListener("input", e => {
+          state.subtitle = e.target.value;
+          saveDraftToLocal();
+          renderA4Preview();
+        });
+
+        $("chk-show-name").addEventListener("change", e => {
+          state.showName = e.target.checked;
+          saveDraftToLocal();
+          renderA4Preview();
+        });
+
+        $("chk-show-date").addEventListener("change", e => {
+          state.showDate = e.target.checked;
+          saveDraftToLocal();
+          renderA4Preview();
+        });
+
+        $("chk-show-score").addEventListener("change", e => {
+          state.showScore = e.target.checked;
+          saveDraftToLocal();
+          renderA4Preview();
+        });
+
+        $("chk-answer-key").addEventListener("change", e => {
+          state.includeAnswerKey = e.target.checked;
+          saveDraftToLocal();
+          renderA4Preview();
+        });
+
+        // 출제 유형 버튼
+        document.querySelectorAll(".mode-option-btn").forEach(btn => {
+          btn.addEventListener("click", () => {
+            state.mode = btn.dataset.mode;
+            document.querySelectorAll(".mode-option-btn").forEach(b => {
+              b.classList.remove("bg-slate-900", "border-slate-900", "text-white");
+              b.classList.add("bg-white", "border-slate-200", "text-slate-700");
+            });
+            btn.classList.remove("bg-white", "border-slate-200", "text-slate-700");
+            btn.classList.add("bg-slate-900", "border-slate-900", "text-white");
+
+            if (state.mode === "mixed") {
+              state.sets.forEach(s => {
+                s.slots.forEach(slot => {
+                  slot.hideType = Math.random() < 0.5 ? "meaning" : "word";
+                });
+              });
+            }
+            saveDraftToLocal();
+            renderA4Preview();
+          });
+        });
+
+        // 순서 정렬 버튼
+        $("btn-order-seq").addEventListener("click", () => {
+          state.order = "seq";
+          $("btn-order-seq").className =
+            "flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs cursor-pointer transition";
+          $("btn-order-rand").className =
+            "flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer transition";
+          saveDraftToLocal();
+          renderA4Preview();
+        });
+
+        $("btn-order-rand").addEventListener("click", () => {
+          state.order = "rand";
+          $("btn-order-rand").className =
+            "flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs cursor-pointer transition";
+          $("btn-order-seq").className =
+            "flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer transition";
+
+          state.sets.forEach(s => {
+            const arr = Array.from({ length: WORDS_PER_SET }, (_, i) => i);
+            for (let i = arr.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            s.shuffledOrder = arr;
+          });
+          saveDraftToLocal();
+          renderA4Preview();
+          showToast("30개 단어 순서를 무작위로 섞었습니다.");
+        });
+
+        // 단 레이아웃 버튼
+        $("btn-col-2").addEventListener("click", () => {
+          state.cols = 2;
+          $("btn-col-2").className =
+            "flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs cursor-pointer transition";
+          $("btn-col-1").className =
+            "flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer transition";
+          saveDraftToLocal();
+          renderA4Preview();
+        });
+
+        $("btn-col-1").addEventListener("click", () => {
+          state.cols = 1;
+          $("btn-col-1").className =
+            "flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs cursor-pointer transition";
+          $("btn-col-2").className =
+            "flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer transition";
+          saveDraftToLocal();
+          renderA4Preview();
+        });
+
+        // 세트 탭 전환 및 추가/삭제
+        $("set-tabs-container").addEventListener("click", e => {
+          const tabBtn = e.target.closest(".set-tab-btn");
+          if (tabBtn) {
+            state.activeSetIdx = Number(tabBtn.dataset.setTab);
+            saveDraftToLocal();
+            renderSetTabs();
+            renderWordSlots();
+            return;
+          }
+
+          const remBtn = e.target.closest(".remove-set-btn");
+          if (remBtn) {
+            const targetIdx = Number(remBtn.dataset.removeSet);
+            state.sets.splice(targetIdx, 1);
+            if (state.activeSetIdx >= state.sets.length) {
+              state.activeSetIdx = state.sets.length - 1;
+            }
+            saveDraftToLocal();
+            renderSetTabs();
+            renderWordSlots();
+            renderA4Preview();
+            showToast("세트가 삭제되었습니다.");
+          }
+        });
+
+        $("btn-add-set").addEventListener("click", () => {
+          state.sets.push(makeEmptySet());
+          state.activeSetIdx = state.sets.length - 1;
+          saveDraftToLocal();
+          renderSetTabs();
+          renderWordSlots();
+          renderA4Preview();
+          const first = $("word-box-0");
+          if (first) first.focus();
+          showToast(`${state.sets.length}회차 30단어 세트가 추가되었습니다.`);
+        });
+
+        // 30단어 입력창 이벤트 (실시간 입력, 포커스 아웃, Enter 다음 칸 이동, 붙여넣기)
+        $("word-slots-list").addEventListener("input", e => {
+          const slotIdx = Number(e.target.dataset.slot);
+          const currentSet = state.sets[state.activeSetIdx];
+          if (!currentSet || Number.isNaN(slotIdx)) return;
+
+          if (e.target.classList.contains("word-input")) {
+            const val = e.target.value;
+            currentSet.slots[slotIdx].word = val;
+            const numLabel = $(`num-label-${slotIdx}`);
+            if (numLabel) {
+              numLabel.className = `text-center text-xs font-extrabold ${
+                val.trim() ? "text-blue-600" : "text-slate-400"
+              }`;
+            }
+
+            if (!val.trim()) {
+              currentSet.slots[slotIdx].meaning = "";
+              currentSet.slots[slotIdx].lastWord = "";
+              const mBox = $(`meaning-box-${slotIdx}`);
+              if (mBox) mBox.value = "";
+            }
+            saveDraftToLocal();
+            renderA4Preview();
+          } else if (e.target.classList.contains("meaning-input")) {
+            currentSet.slots[slotIdx].meaning = e.target.value;
+            saveDraftToLocal();
+            renderA4Preview();
+          }
+        });
+
+        $("word-slots-list").addEventListener("focusout", e => {
+          if (e.target.classList.contains("word-input")) {
+            const slotIdx = Number(e.target.dataset.slot);
+            const currentSet = state.sets[state.activeSetIdx];
+            const slot = currentSet && currentSet.slots[slotIdx];
+            if (slot && slot.word.trim()) {
+              const changed = slot.lastWord.toLowerCase() !== slot.word.trim().toLowerCase();
+              autoTranslateSlot(state.activeSetIdx, slotIdx, changed);
+            }
+          }
+        });
+
+        $("word-slots-list").addEventListener("keydown", e => {
+          if (e.key === "Enter" && e.target.classList.contains("word-input")) {
+            e.preventDefault();
+            const slotIdx = Number(e.target.dataset.slot);
+            const currentSet = state.sets[state.activeSetIdx];
+            const slot = currentSet && currentSet.slots[slotIdx];
+
+            if (slot && slot.word.trim()) {
+              const changed = slot.lastWord.toLowerCase() !== slot.word.trim().toLowerCase();
+              autoTranslateSlot(state.activeSetIdx, slotIdx, changed);
+            }
+
+            const nextInput = $(`word-box-${slotIdx + 1}`);
+            if (nextInput) {
+              nextInput.focus();
+              nextInput.select();
+            } else {
+              showToast("30번 단어까지 모두 입력했습니다!");
+            }
+          }
+        });
+
+        $("word-slots-list").addEventListener("paste", async e => {
+          if (e.target.classList.contains("word-input")) {
+            const text = (e.clipboardData && e.clipboardData.getData("text")) || "";
+            if (text.includes("\n") || text.includes("\r")) {
+              e.preventDefault();
+              const startIdx = Number(e.target.dataset.slot) || 0;
+              await distributeLinesAcrossSets(state.activeSetIdx, startIdx, text);
+            }
+          }
+        });
+
+        // 일괄 붙여넣기 모달
+        $("btn-open-paste-modal").addEventListener("click", () => {
+          $("paste-textarea").value = "";
+          $("paste-count-label").textContent = "0단어";
+          $("paste-modal").classList.remove("hidden");
+          $("paste-textarea").focus();
+        });
+
+        const closePasteModal = () => $("paste-modal").classList.add("hidden");
+        $("btn-close-paste").addEventListener("click", closePasteModal);
+        $("btn-cancel-paste").addEventListener("click", closePasteModal);
+
+        $("paste-textarea").addEventListener("input", () => {
+          const lines = $("paste-textarea")
+            .value.split(/\r?\n/)
+            .map(l => l.trim())
+            .filter(Boolean);
+          $("paste-count-label").textContent = `${lines.length}단어`;
+        });
+
+        $("btn-apply-paste").addEventListener("click", async () => {
+          const text = $("paste-textarea").value;
+          closePasteModal();
+          await distributeLinesAcrossSets(state.activeSetIdx, 0, text);
+        });
+
+        // 빈 뜻 일괄 해석 / 예시 30단어 / 초기화
+        $("btn-translate-missing").addEventListener("click", translateAllMissingInSet);
+
+        $("btn-fill-sample").addEventListener("click", () => {
+          const currentSet = state.sets[state.activeSetIdx];
+          if (!currentSet) return;
+          SAMPLE_30.forEach((item, idx) => {
+            if (currentSet.slots[idx]) {
+              currentSet.slots[idx].word = item.word;
+              currentSet.slots[idx].meaning = item.meaning;
+              currentSet.slots[idx].lastWord = item.word;
+              currentSet.slots[idx].loading = false;
+            }
+          });
+          saveDraftToLocal();
+          renderWordSlots();
+          renderA4Preview();
+          showToast("워드마스터 하이스트 스타일 예시 30단어를 채웠습니다.");
+        });
+
+        $("btn-clear-set").addEventListener("click", () => {
+          const currentSet = state.sets[state.activeSetIdx];
+          if (!currentSet) return;
+          currentSet.slots.forEach(s => {
+            s.word = "";
+            s.meaning = "";
+            s.lastWord = "";
+            s.loading = false;
+          });
+          saveDraftToLocal();
+          renderWordSlots();
+          renderA4Preview();
+          const first = $("word-box-0");
+          if (first) first.focus();
+          showToast("현재 세트의 30단어 입력칸을 초기화했습니다.");
+        });
+
+        // 보관함 서랍 열기 / 닫기 / 저장 / 불러오기 / 삭제 / 백업
+        $("btn-open-vault").addEventListener("click", () => {
+          renderVaultList();
+          $("vault-modal").classList.remove("hidden");
+        });
+
+        $("btn-close-vault").addEventListener("click", () => {
+          $("vault-modal").classList.add("hidden");
+        });
+
+        $("btn-save-to-vault").addEventListener("click", saveCurrentToVault);
+        $("btn-save-vault-inline").addEventListener("click", saveCurrentToVault);
+        $("btn-vault-save-current").addEventListener("click", saveCurrentToVault);
+
+        $("btn-vault-new-blank").addEventListener("click", () => {
+          const nextNumber = state.vault.length + 1;
+          state.currentDocId = "doc_" + Date.now();
+          state.title = `영단어 테스트 Day ${nextNumber}`;
+          state.subtitle = "핵심 표제어 30문항 테스트";
+          state.activeSetIdx = 0;
+          state.sets = [makeEmptySet()];
+
+          $("input-test-title").value = state.title;
+          $("input-test-subtitle").value = state.subtitle;
+
+          saveDraftToLocal();
+          renderSetTabs();
+          renderWordSlots();
+          renderA4Preview();
+          $("vault-modal").classList.add("hidden");
+          const first = $("word-box-0");
+          if (first) first.focus();
+          showToast("새로운 빈 단어장을 시작합니다.");
+        });
+
+        $("vault-items-container").addEventListener("click", async e => {
+          const loadBtn = e.target.closest(".btn-load-vault-doc");
+          if (loadBtn) {
+            loadDocFromVault(loadBtn.dataset.loadDoc);
+            return;
+          }
+
+          const delBtn = e.target.closest(".btn-del-vault-doc");
+          if (delBtn) {
+            const targetId = delBtn.dataset.delDoc;
+            const item = state.vault.find(v => v.id === targetId);
+            if (!item) return;
+
+            const confirmed = await askConfirm(
+              "단어장 영구 삭제",
+              `'${item.title}' 단어장을 보관함에서 삭제하시겠습니까?`
+            );
+            if (!confirmed) return;
+
+            state.vault = state.vault.filter(v => v.id !== targetId);
+            saveVaultToLocal();
+            renderVaultList();
+            showToast("보관함에서 단어장이 삭제되었습니다.");
+          }
+        });
+
+        // JSON 백업 파일 다운로드 & 복원
+        $("btn-export-backup").addEventListener("click", () => {
+          const blob = new Blob([JSON.stringify(state.vault, null, 2)], {
+            type: "application/json"
+          });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          const dateTag = new Date().toISOString().slice(0, 10);
+          a.href = url;
+          a.download = `영단어_보관함_백업_${dateTag}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast("보관함 전체 백업 파일(.json)이 저장되었습니다.");
+        });
+
+        $("input-import-backup").addEventListener("change", e => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = ev => {
+            try {
+              const imported = JSON.parse(ev.target.result);
+              if (!Array.isArray(imported)) {
+                showToast("올바른 백업 파일 형식이 아닙니다.");
+                return;
+              }
+              imported.forEach(docItem => {
+                if (docItem && docItem.id) {
+                  const idx = state.vault.findIndex(v => v.id === docItem.id);
+                  if (idx >= 0) state.vault[idx] = docItem;
+                  else state.vault.push(docItem);
+                }
+              });
+              saveVaultToLocal();
+              renderVaultList();
+              showToast(`${imported.length}개의 단어장을 보관함으로 복원했습니다.`);
+            } catch (err) {
+              showToast("백업 파일을 읽는 중 오류가 발생했습니다.");
+            }
+            e.target.value = "";
+          };
+          reader.readAsText(file);
+        });
+
+        // PDF 저장 / 인쇄 버튼
+        $("btn-print-pdf").addEventListener("click", () => {
+          const hasAnyWord = state.sets.some(set =>
+            set.slots.some(s => s.word.trim() !== "")
+          );
+          if (!hasAnyWord) {
+            showToast("먼저 테스트할 영단어를 1개 이상 입력해주세요.");
+            return;
+          }
+          window.print();
+        });
+
+        // 미리보기 확대 / 축소 / 화면 맞춤
+        $("btn-zoom-in").addEventListener("click", () => {
+          state.autoFit = false;
+          state.zoom = Math.min(1.4, Number((state.zoom + 0.1).toFixed(2)));
+          applyPreviewZoom();
+        });
+
+        $("btn-zoom-out").addEventListener("click", () => {
+          state.autoFit = false;
+          state.zoom = Math.max(0.4, Number((state.zoom - 0.1).toFixed(2)));
+          applyPreviewZoom();
+        });
+
+        $("btn-zoom-fit").addEventListener("click", () => {
+          state.autoFit = true;
+          applyPreviewZoom();
+        });
+
+        window.addEventListener("resize", () => {
+          if (state.autoFit) applyPreviewZoom();
+        });
+
+        // 모바일 탭 전환
+        $("mobile-tab-edit").addEventListener("click", () => {
+          $("editor-section").classList.remove("hidden");
+          $("preview-section").classList.add("hidden");
+          $("preview-section").classList.remove("flex");
+          $("mobile-tab-edit").className = "flex-1 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white";
+          $("mobile-tab-preview").className = "flex-1 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-700";
+        });
+
+        $("mobile-tab-preview").addEventListener("click", () => {
+          $("editor-section").classList.add("hidden");
+          $("preview-section").classList.remove("hidden");
+          $("preview-section").classList.add("flex");
+          $("mobile-tab-preview").className = "flex-1 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white";
+          $("mobile-tab-edit").className = "flex-1 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-700";
+          state.autoFit = true;
+          setTimeout(applyPreviewZoom, 30);
+        });
+      }
+
+      // 초기 실행
+      function initApp() {
+        loadVaultFromLocal();
+
+        try {
+          const savedDraft = localStorage.getItem(STORAGE_DRAFT_KEY);
+          if (savedDraft) {
+            const parsed = JSON.parse(savedDraft);
+            state.currentDocId = parsed.currentDocId || state.currentDocId;
+            state.title = parsed.title || state.title;
+            state.subtitle = parsed.subtitle ?? state.subtitle;
+            state.showName = parsed.showName ?? true;
+            state.showDate = parsed.showDate ?? true;
+            state.showScore = parsed.showScore ?? true;
+            state.includeAnswerKey = parsed.includeAnswerKey ?? true;
+            state.mode = parsed.mode || "en-to-ko";
+            state.order = parsed.order || "seq";
+            state.cols = parsed.cols || 2;
+            state.activeSetIdx = parsed.activeSetIdx || 0;
+
+            if (Array.isArray(parsed.sets) && parsed.sets.length > 0) {
+              state.sets = parsed.sets.map(set => ({
+                shuffledOrder:
+                  Array.isArray(set.shuffledOrder) && set.shuffledOrder.length === WORDS_PER_SET
+                    ? set.shuffledOrder
+                    : Array.from({ length: WORDS_PER_SET }, (_, i) => i),
+                slots: Array.from({ length: WORDS_PER_SET }, (_, i) => {
+                  const src = set.slots && set.slots[i] ? set.slots[i] : {};
+                  return {
+                    word: String(src.word || ""),
+                    meaning: String(src.meaning || ""),
+                    lastWord: String(src.lastWord || src.word || ""),
+                    loading: false,
+                    hideType: src.hideType === "word" ? "word" : "meaning"
+                  };
+                })
+              }));
+            }
+          }
+        } catch (e) {
+          // Use default initial state
+        }
+
+        $("input-test-title").value = state.title;
+        $("input-test-subtitle").value = state.subtitle;
+        $("chk-show-name").checked = state.showName;
+        $("chk-show-date").checked = state.showDate;
+        $("chk-show-score").checked = state.showScore;
+        $("chk-answer-key").checked = state.includeAnswerKey;
+
+        document.querySelectorAll(".mode-option-btn").forEach(b => {
+          if (b.dataset.mode === state.mode) {
+            b.classList.remove("bg-white", "border-slate-200", "text-slate-700");
+            b.classList.add("bg-slate-900", "border-slate-900", "text-white");
+          } else {
+            b.classList.remove("bg-slate-900", "border-slate-900", "text-white");
+            b.classList.add("bg-white", "border-slate-200", "text-slate-700");
+          }
+        });
+
+        if (state.order === "rand") {
+          $("btn-order-rand").className =
+            "flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs cursor-pointer transition";
+          $("btn-order-seq").className =
+            "flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer transition";
+        }
+
+        if (state.cols === 1) {
+          $("btn-col-1").className =
+            "flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs cursor-pointer transition";
+          $("btn-col-2").className =
+            "flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer transition";
+        }
+
+        bindAllEvents();
+        renderSetTabs();
+        renderWordSlots();
+        renderA4Preview();
+
+        const firstBox = $("word-box-0");
+        if (firstBox) firstBox.focus();
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initApp);
+      } else {
+        initApp();
+      }
+    })();
+  </script>
+</body>
+</html>
